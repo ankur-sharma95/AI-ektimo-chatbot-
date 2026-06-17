@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ektimo AI Assistant</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/htmx/1.9.12/htmx.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f0f4f8;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        /* ── CHAT CONTAINER ── */
+        .chat-wrapper {
+            width: 100%;
+            max-width: 780px;
+            background: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.12);
+            display: flex;
+            flex-direction: column;
+            height: 90vh;
+            max-height: 800px;
+            overflow: hidden;
+        }
+
+        /* ── HEADER ── */
+        .chat-header {
+            background: linear-gradient(135deg, #1a3a5c 0%, #0d6efd 100%);
+            color: white;
+            padding: 18px 24px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            flex-shrink: 0;
+        }
+        .chat-header .avatar {
+            width: 44px;
+            height: 44px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+        .chat-header .info h2 {
+            font-size: 17px;
+            font-weight: 600;
+            line-height: 1.2;
+        }
+        .chat-header .info p {
+            font-size: 12px;
+            opacity: 0.85;
+            margin-top: 2px;
+        }
+        .status-dot {
+            width: 8px; height: 8px;
+            background: #4ade80;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 4px;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* ── INTENT BADGE ── */
+        .intent-badge {
+            margin-left: auto;
+            background: rgba(255,255,255,0.15);
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 11px;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: none;
+        }
+
+        /* ── MESSAGES AREA ── */
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            scroll-behavior: smooth;
+        }
+        .chat-messages::-webkit-scrollbar { width: 4px; }
+        .chat-messages::-webkit-scrollbar-track { background: #f0f4f8; }
+        .chat-messages::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
+
+        /* ── MESSAGE BUBBLES ── */
+        .message {
+            display: flex;
+            gap: 10px;
+            max-width: 85%;
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        .message.user {
+            align-self: flex-end;
+            flex-direction: row-reverse;
+        }
+        .message.bot {
+            align-self: flex-start;
+        }
+
+        .msg-avatar {
+            width: 32px; height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+        .message.bot .msg-avatar { background: #e8f0fe; }
+        .message.user .msg-avatar { background: #1a3a5c; color: white; font-size: 14px; }
+
+        .msg-bubble {
+            padding: 12px 16px;
+            border-radius: 18px;
+            font-size: 14px;
+            line-height: 1.6;
+            word-break: break-word;
+        }
+        .message.bot .msg-bubble {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-bottom-left-radius: 4px;
+            color: #1e293b;
+        }
+        .message.user .msg-bubble {
+            background: linear-gradient(135deg, #1a3a5c, #0d6efd);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        /* Markdown-like formatting in bot messages */
+        .msg-bubble strong { font-weight: 600; }
+        .msg-bubble a { color: #0d6efd; text-decoration: underline; }
+        .message.user .msg-bubble a { color: #bfdbfe; }
+        .msg-bubble ul { padding-left: 18px; margin: 6px 0; }
+        .msg-bubble li { margin: 3px 0; }
+
+        /* ── TYPING INDICATOR ── */
+        .typing-indicator {
+            display: flex;
+            gap: 10px;
+            align-self: flex-start;
+            animation: fadeIn 0.3s ease;
+        }
+        .typing-dots {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            border-bottom-left-radius: 4px;
+            padding: 14px 18px;
+            display: flex;
+            gap: 5px;
+            align-items: center;
+        }
+        .typing-dots span {
+            width: 7px; height: 7px;
+            background: #94a3b8;
+            border-radius: 50%;
+            animation: bounce 1.2s infinite;
+        }
+        .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes bounce {
+            0%, 80%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-6px); }
+        }
+
+        /* ── QUICK SUGGESTIONS ── */
+        .suggestions {
+            padding: 0 20px 12px;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            flex-shrink: 0;
+        }
+        .suggestion-btn {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 20px;
+            padding: 6px 14px;
+            font-size: 12px;
+            color: #1a3a5c;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+        .suggestion-btn:hover {
+            background: #1a3a5c;
+            color: white;
+            border-color: #1a3a5c;
+            transform: translateY(-1px);
+        }
+
+        /* ── FORM DATA PANEL ── */
+        .form-panel {
+            margin: 8px 16px;
+            background: #f0fdf4;
+            border: 1px solid #86efac;
+            border-radius: 12px;
+            padding: 16px;
+            display: none;
+        }
+        .form-panel h4 {
+            color: #166534;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        .form-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .form-field { font-size: 12px; }
+        .form-field label { color: #6b7280; display: block; margin-bottom: 2px; }
+        .form-field span { color: #111827; font-weight: 500; }
+        .submit-enquiry-btn {
+            width: 100%;
+            margin-top: 12px;
+            background: #166534;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .submit-enquiry-btn:hover { background: #14532d; }
+
+        /* ── INPUT AREA ── */
+        .chat-input-area {
+            padding: 16px 20px;
+            border-top: 1px solid #e2e8f0;
+            background: white;
+            flex-shrink: 0;
+        }
+        .input-row {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+        .chat-input {
+            flex: 1;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 24px;
+            padding: 12px 20px;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+            font-family: inherit;
+            line-height: 1.4;
+            max-height: 120px;
+            transition: border-color 0.2s;
+        }
+        .chat-input:focus { border-color: #0d6efd; }
+        .chat-input::placeholder { color: #94a3b8; }
+
+        .send-btn {
+            width: 46px; height: 46px;
+            background: linear-gradient(135deg, #1a3a5c, #0d6efd);
+            border: none;
+            border-radius: 50%;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .send-btn:hover { transform: scale(1.08); box-shadow: 0 4px 16px rgba(13,110,253,0.4); }
+        .send-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        .input-footer {
+            text-align: center;
+            font-size: 11px;
+            color: #94a3b8;
+            margin-top: 8px;
+        }
+
+        /* ── WELCOME MESSAGE ── */
+        .welcome-msg {
+            text-align: center;
+            padding: 20px 0 8px;
+        }
+        .welcome-msg .logo {
+            font-size: 36px;
+            margin-bottom: 8px;
+        }
+        .welcome-msg h3 {
+            color: #1a3a5c;
+            font-size: 18px;
+            margin-bottom: 4px;
+        }
+        .welcome-msg p {
+            color: #64748b;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="chat-wrapper">
+
+    <!-- HEADER -->
+    <div class="chat-header">
+        <div class="avatar">🌿</div>
+        <div class="info">
+            <h2>Ektimo AI Assistant</h2>
+            <p><span class="status-dot"></span>Online — Air Quality & Emission Monitoring Experts</p>
+        </div>
+        <div class="intent-badge" id="intentBadge">FAQ</div>
+    </div>
+
+    <!-- MESSAGES -->
+    <div class="chat-messages" id="chatMessages">
+        <div class="welcome-msg">
+            <div class="logo">🌿</div>
+            <h3>Welcome to Ektimo</h3>
+            <p>Australia's leader in environmental monitoring</p>
+        </div>
+
+        <!-- Initial bot greeting -->
+        <div class="message bot">
+            <div class="msg-avatar">🤖</div>
+            <div class="msg-bubble">
+                Hi there! 👋 I'm the <strong>Ektimo AI Assistant</strong>.<br><br>
+                I can help you with:<br>
+                • <strong>Services</strong> — stack testing, CEMS, ambient monitoring, odour, lab<br>
+                • <strong>Regulations</strong> — EPA methods, AS standards, state compliance<br>
+                • <strong>Products</strong> — find the right monitoring equipment to buy or rent<br>
+                • <strong>Lab Tests</strong> — select the right analytical tests for your needs<br>
+                • <strong>General</strong> — anything about Ektimo, sectors, locations, NATA accreditation<br><br>
+                What can I help you with today?
+            </div>
+        </div>
+    </div>
+
+    <!-- FORM PANEL (shown when contact form is collected) -->
+    <div class="form-panel" id="formPanel">
+        <h4>✅ Enquiry Details Ready</h4>
+        <div class="form-fields" id="formFields"></div>
+        <button class="submit-enquiry-btn" onclick="submitEnquiry()">
+            Submit Enquiry to Ektimo →
+        </button>
+    </div>
+
+    <!-- QUICK SUGGESTIONS -->
+    <div class="suggestions" id="suggestions">
+        <button class="suggestion-btn" onclick="sendSuggestion('What services does Ektimo offer?')">📋 Our Services</button>
+        <button class="suggestion-btn" onclick="sendSuggestion('I need stack emission testing for my facility')">🏭 Stack Testing</button>
+        <button class="suggestion-btn" onclick="sendSuggestion('What method do I need for SO2 monitoring in NSW?')">📊 Compliance Methods</button>
+        <button class="suggestion-btn" onclick="sendSuggestion('I want to buy a pitot tube for stack gas sampling')">🛒 Products</button>
+        <button class="suggestion-btn" onclick="sendSuggestion('I want to make an enquiry')">✉️ Make Enquiry</button>
+    </div>
+
+    <!-- INPUT AREA -->
+    <div class="chat-input-area">
+        <div class="input-row">
+            <textarea
+                class="chat-input"
+                id="chatInput"
+                placeholder="Ask about services, regulations, products, lab tests..."
+                rows="1"
+                onkeydown="handleKeyDown(event)"
+                oninput="autoResize(this)"
+            ></textarea>
+            <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+                ➤
+            </button>
+        </div>
+        <div class="input-footer">
+            Powered by Ektimo AI · <a href="https://ektimo.com.au/contact/" target="_blank" style="color:#94a3b8">Contact Us</a> · 1300 364 005
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // ── STATE ──
+    let chatHistory = [];
+    let isTyping = false;
+    let formData = null;
+    let activeIntent = "";
+
+    // ── SEND MESSAGE ──
+    async function sendMessage() {
+        const input = document.getElementById('chatInput');
+        const message = input.value.trim();
+        if (!message || isTyping) return;
+
+        // Clear input
+        input.value = '';
+        input.style.height = 'auto';
+
+        // Add user message to UI
+        appendMessage('user', message);
+
+        // Add to history
+        chatHistory.push({ role: 'user', content: message });
+
+        // Show typing indicator
+        showTyping();
+
+        // Hide suggestions after first message
+        document.getElementById('suggestions').style.display = 'none';
+
+        try {
+            const response = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    message: message,
+                    chat_history: chatHistory.slice(-10),
+                    active_intent: activeIntent
+                })
+            });
+
+            const data = await response.json();
+
+            // Hide typing
+            hideTyping();
+
+            // Show intent badge
+            updateIntentBadge(data.intent);
+            // Track active intent — sticky for contact flow, clear otherwise
+            if (data.intent === "contact_prefill") {
+                activeIntent = "contact_prefill";
+            } else {
+                activeIntent = "";
+            }
+            // Add bot response
+            appendMessage('bot', data.response);
+
+            // Update history
+            chatHistory.push({ role: 'assistant', content: data.response });
+
+            // Handle form data
+            if (data.form_data) {
+                formData = data.form_data;
+                showFormPanel(data.form_data);
+            }
+
+        } catch (err) {
+            hideTyping();
+            appendMessage('bot', '⚠️ Sorry, something went wrong. Please try again or call us on **1300 364 005**.');
+            console.error('Chat error:', err);
+        }
+    }
+
+    // ── APPEND MESSAGE ──
+    function appendMessage(role, text) {
+        const container = document.getElementById('chatMessages');
+
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `message ${role}`;
+
+        const avatar = document.createElement('div');
+        avatar.className = 'msg-avatar';
+        avatar.textContent = role === 'bot' ? '🤖' : '👤';
+
+        const bubble = document.createElement('div');
+        bubble.className = 'msg-bubble';
+        bubble.innerHTML = formatMessage(text);
+
+        msgDiv.appendChild(avatar);
+        msgDiv.appendChild(bubble);
+        container.appendChild(msgDiv);
+
+        scrollToBottom();
+    }
+
+    // ── FORMAT MESSAGE (simple markdown) ──
+    function formatMessage(text) {
+        return text
+            // Bold
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+            // Links
+            .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank">$1</a>')
+            // Bullet points
+            .replace(/^[•·]\s(.+)$/gm, '<li>$1</li>')
+            .replace(/^-\s(.+)$/gm, '<li>$1</li>')
+            // Wrap consecutive li tags in ul
+            .replace(/(<li>.*<\/li>(\n)?)+/gs, (match) => `<ul>${match}</ul>`)
+            // Line breaks
+            .replace(/\n\n/g, '<br><br>')
+            .replace(/\n/g, '<br>');
+    }
+
+    // ── TYPING INDICATOR ──
+    function showTyping() {
+        isTyping = true;
+        document.getElementById('sendBtn').disabled = true;
+
+        const container = document.getElementById('chatMessages');
+        const typingDiv = document.createElement('div');
+        typingDiv.className = 'typing-indicator';
+        typingDiv.id = 'typingIndicator';
+
+        typingDiv.innerHTML = `
+            <div class="msg-avatar">🤖</div>
+            <div class="typing-dots">
+                <span></span><span></span><span></span>
+            </div>
+        `;
+        container.appendChild(typingDiv);
+        scrollToBottom();
+    }
+
+    function hideTyping() {
+        isTyping = false;
+        document.getElementById('sendBtn').disabled = false;
+        const typing = document.getElementById('typingIndicator');
+        if (typing) typing.remove();
+    }
+
+    // ── INTENT BADGE ──
+    const intentLabels = {
+        'general_faq': '💬 FAQ',
+        'service_recommender': '🏭 Services',
+        'contact_prefill': '✉️ Enquiry',
+        'regulatory_compliance': '📋 Compliance',
+        'product_finder': '🛒 Products',
+        'lab_test_selector': '🔬 Lab Tests',
+        'greeting': '👋 Hello'
+    };
+
+    function updateIntentBadge(intent) {
+        const badge = document.getElementById('intentBadge');
+        badge.textContent = intentLabels[intent] || intent;
+        badge.style.display = 'block';
+    }
+
+    // ── FORM PANEL ──
+    function showFormPanel(data) {
+        const panel = document.getElementById('formPanel');
+        const fields = document.getElementById('formFields');
+
+        const fieldMap = {
+            name: 'Name', company: 'Company', email: 'Email',
+            phone: 'Phone', state: 'State',
+            enquiry_type: 'Enquiry Type', message: 'Message'
+        };
+
+        fields.innerHTML = '';
+        for (const [key, label] of Object.entries(fieldMap)) {
+            if (data[key]) {
+                const div = document.createElement('div');
+                div.className = 'form-field';
+                div.innerHTML = `<label>${label}</label><span>${data[key]}</span>`;
+                fields.appendChild(div);
+            }
+        }
+
+        panel.style.display = 'block';
+        scrollToBottom();
+    }
+
+    // ── SUBMIT ENQUIRY ──
+    function submitEnquiry() {
+        if (!formData) return;
+
+        const params = new URLSearchParams();
+        if (formData.enquiry_type) params.set('enquiry', formData.enquiry_type);
+        if (formData.state) params.set('state', formData.state);
+
+        const url = `https://ektimo.com.au/contact/?${params.toString()}`;
+        window.open(url, '_blank');
+
+        appendMessage('bot', '✅ Opening the Ektimo contact page with your details. If the form is not pre-filled, you can copy the details from the panel above. Is there anything else I can help you with?');
+    }
+
+    // ── SUGGESTIONS ──
+    function sendSuggestion(text) {
+        document.getElementById('chatInput').value = text;
+        sendMessage();
+    }
+
+    // ── KEYBOARD HANDLER ──
+    function handleKeyDown(event) {
+        if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            sendMessage();
+        }
+    }
+
+    // ── AUTO RESIZE TEXTAREA ──
+    function autoResize(el) {
+        el.style.height = 'auto';
+        el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+    }
+
+    // ── SCROLL TO BOTTOM ──
+    function scrollToBottom() {
+        const container = document.getElementById('chatMessages');
+        setTimeout(() => {
+            container.scrollTop = container.scrollHeight;
+        }, 50);
+    }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+
+# NOTE: ektimo_products.db and data/chroma/ ARE committed on purpose —
+# they are read-only seed data the app needs at runtime.
+# Render's disk is ephemeral, so they must live in the repo.
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
