@@ -1,5 +1,7 @@
 # Secrets
 .env
+githubtoken.txt
+*token*.txt
 
 # Python
 __pycache__/

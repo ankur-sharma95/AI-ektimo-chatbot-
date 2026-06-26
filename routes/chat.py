@@ -75,7 +75,13 @@ async def chat(request: ChatRequest):
     form_data = None
     response = ""
 
-    if intent == "greeting":
+    if intent == "out_of_scope":
+        response = (
+            "I can only help with Ektimo's environmental monitoring services, "
+            "products, lab testing, and compliance. What can I help you with?"
+        )
+
+    elif intent == "greeting":
         response = handle_greeting(message)
 
     elif intent == "service_recommender":

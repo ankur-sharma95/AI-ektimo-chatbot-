@@ -1,11 +1,11 @@
 /**
  * Ektimo AI Assistant — Embeddable Widget
  * Drop this script tag into any webpage:
- * <script src="https://your-server.com/static/widget.js"></script>
+ * <script src="https://ai-ektimo-chatbot.onrender.com/static/widget.js"></script>
  */
 
 (function () {
-    const CHATBOT_URL = window.EKTIMO_CHATBOT_URL || "http://localhost:8000";
+    const CHATBOT_URL = window.EKTIMO_CHATBOT_URL || "https://ai-ektimo-chatbot.onrender.com";
 
     // ── INJECT STYLES ──
     const style = document.createElement("style");
